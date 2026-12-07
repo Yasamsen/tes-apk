@@ -60,9 +60,12 @@ async function addMessage(d, doc) {
   const id = (c && c.value ? c.value : c).seq;
   const msgs = d.collection('msgs');
   await msgs.insertOne({ _id: id, ...doc });
-  const old = await msgs.find({ _id: { $lte: id - KEEP }, file: { $exists: true } }, { projection: { 'file.id': 1 } }).toArray();
-  if (old.length) await d.collection('files').deleteMany({ _id: { $in: old.map((m) => m.file.id) } });
-  await msgs.deleteMany({ _id: { $lte: id - KEEP } });
+  // Pembersihan cukup tiap 10 pesan (hemat bolak-balik ke database; paling banyak KEEP+9 pesan tersimpan)
+  if (id % 10 === 0) {
+    const old = await msgs.find({ _id: { $lte: id - KEEP }, file: { $exists: true } }, { projection: { 'file.id': 1 } }).toArray();
+    if (old.length) await d.collection('files').deleteMany({ _id: { $in: old.map((m) => m.file.id) } });
+    await msgs.deleteMany({ _id: { $lte: id - KEEP } });
+  }
   return id;
 }
 

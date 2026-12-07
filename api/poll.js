@@ -12,17 +12,17 @@ module.exports = async (req, res) => {
     const now = Date.now();
     const cutoff = now - TTL * 1000;
 
-    // Perbarui "terakhir terlihat" sekaligus memvalidasi token
-    const r = await d.collection('users').updateOne(
-      { _id: userKey(name), token, lastSeen: { $gt: cutoff } },
-      { $set: { lastSeen: now, seenAt: new Date(now) } }
-    );
-    if (!r.matchedCount) return res.status(401).json({ error: 'Sesi habis' });
-
-    const [users, recent] = await Promise.all([
+    // Tiga query dijalankan paralel (satu bolak-balik, bukan tiga). Update sekaligus memvalidasi token;
+    // jika token salah, hasil query lain dibuang.
+    const [r, users, recent] = await Promise.all([
+      d.collection('users').updateOne(
+        { _id: userKey(name), token, lastSeen: { $gt: cutoff } },
+        { $set: { lastSeen: now, seenAt: new Date(now) } }
+      ),
       d.collection('users').find({ lastSeen: { $gt: cutoff } }, { projection: { name: 1 } }).sort({ name: 1 }).toArray(),
       d.collection('msgs').find({ _id: { $gt: after - 5 } }).sort({ _id: -1 }).limit(100).toArray(),
     ]);
+    if (!r.matchedCount) return res.status(401).json({ error: 'Sesi habis' });
 
     // Tumpang tindih 5 id agar pesan yang masuk hampir bersamaan tidak terlewat; klien membuang duplikat.
     const messages = recent.reverse().map((m) => ({ id: m._id, from: m.from, text: m.text, time: m.time, file: m.file }));

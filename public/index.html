@@ -38,6 +38,7 @@
   .msg.out { background:var(--out); align-self:flex-end; border-top-right-radius:0; }
   .msg.hasimg { width:min(78%,300px); }
   .msg.hasaudio { width:min(86%,300px); }
+  .msg.sending { opacity:.6; }
   .who { font-size:12.5px; font-weight:600; margin-bottom:2px; }
   .t { font-size:11px; color:var(--muted); float:right; margin:4px 0 0 12px; }
   .t.tb { float:none; display:block; text-align:right; margin:2px 0 0; }
@@ -187,7 +188,7 @@
 
   function startApp() {
     $('login').classList.add('hidden'); $('app').classList.remove('hidden');
-    $('msgs').innerHTML = ''; seen.clear(); lastId = 0; lastDay = null;
+    $('msgs').innerHTML = ''; seen.clear(); lastId = 0; lastDay = null; optimistic = [];
     poll();
   }
 
@@ -237,6 +238,7 @@
     for (const m of d.messages || []) {
       if (seen.has(m.id)) continue;
       seen.add(m.id); if (m.id > lastId) lastId = m.id;
+      if (adoptLocal(m)) continue;
       addMsg(m, box, stick); added = true;
     }
     if (added && stick) box.scrollTop = box.scrollHeight;
@@ -285,6 +287,18 @@
     }
     const t = document.createElement('span'); t.className = 't' + (m.file ? ' tb' : ''); t.textContent = fmt(m.time); el.append(t);
     box.append(el);
+    return el;
+  }
+
+  /* Pesan teks tampil langsung (optimistis); dicocokkan dengan pesan asli dari server agar tidak dobel. */
+  let optimistic = [];
+  function adoptLocal(m) {
+    if (m.from !== me || m.file) return false;
+    const i = optimistic.findIndex((o) => o.text === m.text);
+    if (i < 0) return false;
+    const o = optimistic.splice(i, 1)[0];
+    o.el.classList.remove('sending');
+    return true;
   }
 
   /* ---------- Pratinjau foto layar penuh ---------- */
@@ -366,6 +380,7 @@
 
   async function uploadFile(p, caption) {
     sending = true; refreshBtn();
+    const pi = $('pendInfo').querySelector('span'); if (pi) pi.textContent = 'Mengirim…';
     try {
       const body = { name: me, token, filename: p.name, mime: p.mime, data: await toB64(p.blob), text: caption, duration: p.duration };
       let r = await post('/api/upload', body).catch(() => null);
@@ -449,12 +464,24 @@
     }
 
     input.value = ''; input.style.height = 'auto'; refreshBtn(); input.focus();
+    // Tampilkan segera, kirim di belakang layar
+    const box = $('msgs');
+    const entry = { text, el: addMsg({ from: me, text, time: Date.now() }, box, true) };
+    entry.el.classList.add('sending'); optimistic.push(entry);
+    box.scrollTop = box.scrollHeight;
+    const drop = () => { const i = optimistic.indexOf(entry); if (i >= 0) optimistic.splice(i, 1); };
+
     let r = await post('/api/send', { name: me, token, text }).catch(() => null);
     if (r && r.status === 401) {
-      try { await join(me, token); r = await post('/api/send', { name: me, token, text }); } catch (ex) { return kickOut(ex.message); }
+      try { await join(me, token); r = await post('/api/send', { name: me, token, text }); } catch (ex) { drop(); return kickOut(ex.message); }
     }
-    if (!r || !r.ok) { input.value = text; refreshBtn(); flash('Pesan gagal terkirim.'); return; }
-    clearTimeout(timer); poll();
+    if (!r || !r.ok) {
+      drop(); entry.el.remove();
+      if (!input.value) { input.value = text; refreshBtn(); }
+      flash('Pesan gagal terkirim.'); return;
+    }
+    drop(); entry.el.classList.remove('sending');
+    if (r.data.id) { seen.add(r.data.id); if (r.data.id > lastId) lastId = r.data.id; } // poll berikutnya tidak menampilkannya lagi
   });
 
   refreshBtn();
