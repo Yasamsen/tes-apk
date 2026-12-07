@@ -36,14 +36,48 @@
   .msg { max-width:78%; padding:6px 9px 4px; border-radius:8px; box-shadow:0 1px 1px rgba(0,0,0,.12); font-size:15px; line-height:1.35; overflow-wrap:anywhere; white-space:pre-wrap; }
   .msg.in { background:var(--in); align-self:flex-start; border-top-left-radius:0; }
   .msg.out { background:var(--out); align-self:flex-end; border-top-right-radius:0; }
+  .msg.hasimg { width:min(78%,300px); }
+  .msg.hasaudio { width:min(86%,300px); }
   .who { font-size:12.5px; font-weight:600; margin-bottom:2px; }
   .t { font-size:11px; color:var(--muted); float:right; margin:4px 0 0 12px; }
+  .t.tb { float:none; display:block; text-align:right; margin:2px 0 0; }
   .daychip { align-self:center; background:#fff; color:var(--muted); font-size:12px; padding:4px 10px; border-radius:8px; margin:8px 0; box-shadow:0 1px 1px rgba(0,0,0,.1); }
   .sys { align-self:center; font-size:12px; color:var(--muted); margin:6px 0; }
+
+  .pic { display:block; width:100%; height:auto; min-height:120px; max-height:360px; object-fit:cover; border-radius:6px; cursor:zoom-in; background:#e3e6e8; margin:2px 0 4px; }
+  .gone { display:block; padding:14px 10px; background:#f0f2f5; color:var(--muted); border-radius:6px; font-size:13px; margin:2px 0 4px; text-align:center; }
+  audio { display:block; width:100%; height:40px; margin:2px 0 4px; }
+  .doc { display:flex; align-items:center; gap:10px; padding:8px 10px; background:rgba(0,0,0,.05); border-radius:6px; color:inherit; text-decoration:none; margin:2px 0 4px; min-width:200px; }
+  .doc .ic { font-size:26px; }
+  .doc .nm { font-size:14px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:200px; }
+  .doc .sz { font-size:12px; color:var(--muted); }
+  .cap { white-space:pre-wrap; }
+
+  #pend { display:flex; align-items:center; gap:10px; padding:8px 12px; background:#e9edef; border-top:1px solid var(--line); }
+  #pendPrev { width:56px; height:56px; border-radius:8px; overflow:hidden; flex:none; background:#cfd6d9; display:grid; place-items:center; font-size:26px; }
+  #pendPrev img { width:100%; height:100%; object-fit:cover; }
+  #pendInfo { flex:1; min-width:0; font-size:13px; }
+  #pendInfo b { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:14px; }
+  #pendInfo span { color:var(--muted); }
+  #pendX, #recX { width:36px; height:36px; border-radius:50%; border:0; background:rgba(0,0,0,.08); font-size:16px; cursor:pointer; flex:none; }
+
   .composer { display:flex; gap:8px; padding:8px 10px calc(8px + env(safe-area-inset-bottom)); background:#f0f2f5; align-items:flex-end; }
   .composer textarea { flex:1; resize:none; border:0; border-radius:20px; padding:10px 16px; font-size:15px; outline:none; max-height:120px; line-height:1.3; }
   .composer button { width:44px; height:44px; border-radius:50%; border:0; background:var(--green2); color:#fff; font-size:20px; cursor:pointer; flex:none; }
-  @media (max-width:799px) { .msg { max-width:86%; } #msgs { padding:12px 10px 8px; } }
+  .composer button:disabled { opacity:.55; }
+  .composer #attach { background:transparent; color:#54656f; font-size:22px; }
+  #recbar { align-items:center; }
+  #recbar .dot { width:12px; height:12px; border-radius:50%; background:#e53935; animation:blink 1s infinite; margin-left:6px; flex:none; }
+  #recbar #recT { font-variant-numeric:tabular-nums; font-weight:600; }
+  #recbar .grow { flex:1; color:var(--muted); font-size:13px; }
+  @keyframes blink { 50% { opacity:.25; } }
+
+  #lb { position:fixed; inset:0; background:rgba(0,0,0,.92); z-index:50; display:flex; align-items:center; justify-content:center; padding:48px 12px; }
+  #lb img { max-width:100%; max-height:100%; object-fit:contain; }
+  #lbX { position:absolute; top:calc(8px + env(safe-area-inset-top)); right:12px; width:40px; height:40px; border-radius:50%; border:0; background:rgba(255,255,255,.15); color:#fff; font-size:20px; cursor:pointer; }
+  #lbDl { position:absolute; top:calc(14px + env(safe-area-inset-top)); left:16px; color:#fff; font-size:14px; text-decoration:none; background:rgba(255,255,255,.15); padding:7px 12px; border-radius:18px; }
+
+  @media (max-width:799px) { .msg { max-width:86%; } .msg.hasimg { width:min(86%,300px); } #msgs { padding:12px 10px 8px; } }
 </style>
 </head>
 <body>
@@ -67,10 +101,33 @@
   </div>
   <div id="banner" class="hidden"></div>
   <div id="msgs"></div>
+
+  <div id="pend" class="hidden">
+    <div id="pendPrev"></div>
+    <div id="pendInfo"></div>
+    <button id="pendX" type="button" aria-label="Batalkan lampiran">✕</button>
+  </div>
+
   <form class="composer" id="sendForm">
+    <button type="button" id="attach" aria-label="Lampirkan file">📎</button>
     <textarea id="input" rows="1" placeholder="Ketik pesan" maxlength="1000"></textarea>
-    <button type="submit" aria-label="Kirim">➤</button>
+    <button type="submit" id="act" aria-label="Kirim">🎤</button>
   </form>
+
+  <div class="composer hidden" id="recbar">
+    <button type="button" id="recX" aria-label="Batalkan rekaman">✕</button>
+    <span class="dot"></span><span id="recT">0:00</span>
+    <span class="grow">Merekam pesan suara…</span>
+    <button type="button" id="recOk" aria-label="Kirim pesan suara">➤</button>
+  </div>
+</div>
+
+<input type="file" id="file" class="hidden">
+
+<div id="lb" class="hidden">
+  <a id="lbDl" download>⬇ Unduh</a>
+  <button id="lbX" aria-label="Tutup">✕</button>
+  <img id="lbImg" alt="">
 </div>
 
 <script>
@@ -79,8 +136,11 @@
   const COLORS = ['#e53935','#8e24aa','#3949ab','#039be5','#00897b','#43a047','#f4511e','#6d4c41','#546e7a','#d81b60'];
   const colorOf = (s) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
   const POLL_MS = 2000;
+  const MAX_BYTES = 3 * 1024 * 1024;   // sama dengan batas server
+  const MAX_REC_S = 120;               // rekaman suara maksimal 2 menit
 
   let me = null, token = null, lastId = 0, timer = null, polling = false, lastDay = null;
+  let pending = null, sending = false, flashUntil = 0;
   const seen = new Set();
 
   const fmt = (t) => new Date(t).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
@@ -90,6 +150,8 @@
     if (d.toDateString() === y.toDateString()) return 'Kemarin';
     return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
   };
+  const size = (n) => n < 1024 * 1024 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
+  const clock = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
   const api = (path, opt) => fetch(path, opt).then(async (r) => ({ ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) }));
   const post = (path, body) => api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
@@ -129,13 +191,16 @@
     poll();
   }
 
+  function resetComposer() { stopRec(false); clearPending(); }
+
   $('leave').onclick = () => {
-    clearTimeout(timer); store.clear(); me = token = null;
+    clearTimeout(timer); store.clear(); me = token = null; resetComposer();
     $('app').classList.add('hidden'); $('login').classList.remove('hidden'); $('nameInput').focus();
   };
 
   /* ---------- Polling ---------- */
   function banner(text) { const b = $('banner'); b.textContent = text || ''; b.classList.toggle('hidden', !text); }
+  function flash(text) { banner(text); flashUntil = Date.now() + 4000; }
 
   async function poll() {
     if (!token || polling) return;
@@ -147,7 +212,7 @@
       } else if (r.status === 503) {
         banner('Database belum terhubung.');
       } else if (r.ok) {
-        banner('');
+        if (Date.now() > flashUntil) banner('');
         render(r.data);
       } else { banner('Koneksi bermasalah, mencoba lagi…'); }
     } catch { banner('Tidak ada koneksi, mencoba lagi…'); }
@@ -157,7 +222,7 @@
   }
 
   function kickOut(msg) {
-    polling = false; token = null; store.clear();
+    polling = false; token = null; store.clear(); resetComposer();
     $('app').classList.add('hidden'); $('login').classList.remove('hidden');
     $('err').textContent = msg || 'Sesi habis, silakan masuk lagi.';
   }
@@ -167,46 +232,232 @@
     $('sub').textContent = online.length + ' online: ' + online.map((n) => (n === me ? 'Kamu' : n)).join(', ');
     const box = $('msgs');
     const near = box.scrollHeight - box.scrollTop - box.clientHeight < 140;
+    const stick = near || box.childElementCount < 30;
     let added = false;
     for (const m of d.messages || []) {
       if (seen.has(m.id)) continue;
       seen.add(m.id); if (m.id > lastId) lastId = m.id;
-      addMsg(m, box); added = true;
+      addMsg(m, box, stick); added = true;
     }
-    if (added && (near || box.childElementCount < 30)) box.scrollTop = box.scrollHeight;
+    if (added && stick) box.scrollTop = box.scrollHeight;
   }
 
-  function addMsg(m, box) {
+  /* ---------- Tampilan pesan & lampiran ---------- */
+  const fileUrl = (f, dl) => '/api/file?id=' + encodeURIComponent(f.id) + (dl ? '&dl=1' : '');
+
+  function mediaNode(f, box, stick) {
+    if (f.kind === 'image') {
+      const img = document.createElement('img');
+      img.className = 'pic'; img.loading = 'lazy'; img.alt = f.name; img.src = fileUrl(f);
+      img.onload = () => { img.style.minHeight = '0'; if (stick) box.scrollTop = box.scrollHeight; };
+      img.onerror = () => { const s = document.createElement('span'); s.className = 'gone'; s.textContent = '🖼️ Foto sudah tidak tersedia'; img.replaceWith(s); };
+      img.onclick = () => openLightbox(f);
+      return img;
+    }
+    if (f.kind === 'audio') {
+      const a = document.createElement('audio');
+      a.controls = true; a.preload = 'metadata'; a.src = fileUrl(f);
+      a.onerror = () => { const s = document.createElement('span'); s.className = 'gone'; s.textContent = '🎤 Pesan suara sudah tidak tersedia'; a.replaceWith(s); };
+      return a;
+    }
+    const a = document.createElement('a');
+    a.className = 'doc'; a.href = fileUrl(f, true); a.download = f.name;
+    const ic = document.createElement('span'); ic.className = 'ic'; ic.textContent = '📄';
+    const wrap = document.createElement('span');
+    const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = f.name;
+    const sz = document.createElement('div'); sz.className = 'sz'; sz.textContent = size(f.size) + ' · ketuk untuk unduh';
+    wrap.append(nm, sz); a.append(ic, wrap);
+    return a;
+  }
+
+  function addMsg(m, box, stick) {
     const dk = new Date(m.time).toDateString();
     if (dk !== lastDay) { lastDay = dk; const c = document.createElement('div'); c.className = 'daychip'; c.textContent = dayLabel(m.time); box.append(c); }
     const out = m.from === me;
     const el = document.createElement('div'); el.className = 'msg ' + (out ? 'out' : 'in');
+    if (m.file && m.file.kind === 'image') el.classList.add('hasimg');
+    if (m.file && m.file.kind === 'audio') el.classList.add('hasaudio');
     if (!out) { const w = document.createElement('div'); w.className = 'who'; w.style.color = colorOf(m.from); w.textContent = m.from; el.append(w); }
-    el.append(document.createTextNode(m.text));
-    const t = document.createElement('span'); t.className = 't'; t.textContent = fmt(m.time); el.append(t);
+    if (m.file) el.append(mediaNode(m.file, box, stick));
+    if (m.text) {
+      if (m.file) { const c = document.createElement('div'); c.className = 'cap'; c.textContent = m.text; el.append(c); }
+      else el.append(document.createTextNode(m.text));
+    }
+    const t = document.createElement('span'); t.className = 't' + (m.file ? ' tb' : ''); t.textContent = fmt(m.time); el.append(t);
     box.append(el);
   }
 
+  /* ---------- Pratinjau foto layar penuh ---------- */
+  function openLightbox(f) {
+    $('lbImg').src = fileUrl(f); $('lbImg').alt = f.name;
+    $('lbDl').href = fileUrl(f, true); $('lbDl').setAttribute('download', f.name);
+    $('lb').classList.remove('hidden');
+  }
+  function closeLightbox() { $('lb').classList.add('hidden'); $('lbImg').removeAttribute('src'); }
+  $('lbX').onclick = closeLightbox;
+  $('lb').addEventListener('click', (e) => { if (e.target === $('lb')) closeLightbox(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLightbox(); });
+
   document.addEventListener('visibilitychange', () => { if (!document.hidden && token) { clearTimeout(timer); poll(); } });
 
-  /* ---------- Kirim ---------- */
+  /* ---------- Lampiran (foto / file) ---------- */
   const input = $('input');
-  input.addEventListener('input', () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 120) + 'px'; });
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey && matchMedia('(min-width: 800px)').matches) { e.preventDefault(); $('sendForm').requestSubmit(); }
+
+  function refreshBtn() {
+    const hasContent = !!input.value.trim() || !!pending;
+    const b = $('act');
+    b.textContent = hasContent ? '➤' : '🎤';
+    b.setAttribute('aria-label', hasContent ? 'Kirim' : 'Rekam pesan suara');
+    b.disabled = sending;
+    $('attach').disabled = sending;
+  }
+
+  function clearPending() {
+    if (pending && pending.url) URL.revokeObjectURL(pending.url);
+    pending = null; $('pend').classList.add('hidden'); refreshBtn();
+  }
+
+  function showPending() {
+    const p = pending, prev = $('pendPrev'), info = $('pendInfo');
+    prev.innerHTML = ''; info.innerHTML = '';
+    if (p.kind === 'image') { const i = document.createElement('img'); i.src = p.url; i.alt = ''; prev.append(i); }
+    else prev.textContent = '📄';
+    const b = document.createElement('b'); b.textContent = p.name;
+    const s = document.createElement('span'); s.textContent = size(p.blob.size) + (p.kind === 'image' ? ' · pratinjau foto' : '');
+    info.append(b, s);
+    $('pend').classList.remove('hidden'); refreshBtn(); input.focus();
+  }
+
+  // Foto besar dikecilkan (maks 1600 px, JPEG) supaya muat dan cepat terkirim.
+  async function prepareImage(file) {
+    try {
+      const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      const sc = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(bmp.width * sc)); c.height = Math.max(1, Math.round(bmp.height * sc));
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+      if (bmp.close) bmp.close();
+      const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.82));
+      if (blob && (sc < 1 || blob.size < file.size)) return { blob, name: file.name.replace(/\.[^.]+$/, '') + '.jpg', mime: 'image/jpeg' };
+    } catch {}
+    return { blob: file, name: file.name, mime: file.type };
+  }
+
+  async function setPending(file) {
+    let p;
+    if (file.type.startsWith('image/') && file.type !== 'image/gif') p = await prepareImage(file);
+    else p = { blob: file, name: file.name || 'file', mime: file.type };
+    if (p.blob.size > MAX_BYTES) { flash('File terlalu besar (maks 3 MB).'); return; }
+    clearPending();
+    pending = { ...p, kind: p.mime.startsWith('image/') ? 'image' : 'file', url: URL.createObjectURL(p.blob) };
+    showPending();
+  }
+
+  $('attach').onclick = () => $('file').click();
+  $('file').onchange = async () => { const f = $('file').files[0]; $('file').value = ''; if (f) await setPending(f); };
+  $('pendX').onclick = clearPending;
+
+  const toB64 = (blob) => new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(String(r.result).split(',')[1] || '');
+    r.onerror = () => rej(r.error);
+    r.readAsDataURL(blob);
   });
+
+  async function uploadFile(p, caption) {
+    sending = true; refreshBtn();
+    try {
+      const body = { name: me, token, filename: p.name, mime: p.mime, data: await toB64(p.blob), text: caption, duration: p.duration };
+      let r = await post('/api/upload', body).catch(() => null);
+      if (r && r.status === 401) {
+        try { await join(me, token); body.token = token; r = await post('/api/upload', body); } catch (ex) { return kickOut(ex.message); }
+      }
+      if (!r || !r.ok) {
+        flash(r && r.status === 413 ? 'File terlalu besar (maks 3 MB).' : (r && r.data && r.data.error) || 'File gagal terkirim.');
+        return false;
+      }
+      return true;
+    } finally { sending = false; refreshBtn(); }
+  }
+
+  /* ---------- Pesan suara (VN) ---------- */
+  let rec = null;
+
+  async function startRec() {
+    if (!navigator.mediaDevices || !window.MediaRecorder) { flash('Browser ini tidak mendukung rekam suara.'); return; }
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch { flash('Izin mikrofon ditolak.'); return; }
+    const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
+    const mr = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 32000 } : { audioBitsPerSecond: 32000 });
+    const chunks = []; // potongan terakhir datang setelah stop(), saat `rec` sudah dikosongkan, jadi jangan lewat `rec`
+    rec = { mr, stream, chunks, start: Date.now(), mime: mr.mimeType || mime || 'audio/webm' };
+    mr.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    mr.start();
+    $('sendForm').classList.add('hidden'); $('recbar').classList.remove('hidden');
+    $('recT').textContent = '0:00';
+    rec.tick = setInterval(() => {
+      const s = (Date.now() - rec.start) / 1000;
+      $('recT').textContent = clock(s);
+      if (s >= MAX_REC_S) stopRec(true);
+    }, 250);
+  }
+
+  function stopRec(send) {
+    const r = rec; if (!r) return;
+    rec = null; clearInterval(r.tick);
+    $('recbar').classList.add('hidden'); $('sendForm').classList.remove('hidden');
+    r.mr.onstop = async () => {
+      r.stream.getTracks().forEach((t) => t.stop());
+      if (!send || !token) return;
+      const blob = new Blob(r.chunks, { type: r.mime });
+      const secs = (Date.now() - r.start) / 1000;
+      if (secs < 0.7 || !blob.size) { flash('Rekaman terlalu singkat.'); return; }
+      if (blob.size > MAX_BYTES) { flash('Rekaman terlalu besar.'); return; }
+      const ext = r.mime.includes('mp4') ? 'm4a' : r.mime.includes('ogg') ? 'ogg' : 'webm';
+      if (await uploadFile({ blob, name: 'pesan-suara.' + ext, mime: r.mime.split(';')[0], duration: secs }, '')) { clearTimeout(timer); poll(); }
+    };
+    try { r.mr.stop(); } catch { r.stream.getTracks().forEach((t) => t.stop()); }
+  }
+
+  $('recX').onclick = () => stopRec(false);
+  $('recOk').onclick = () => stopRec(true);
+
+  /* ---------- Kirim ---------- */
+  input.addEventListener('input', () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 120) + 'px'; refreshBtn(); });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && matchMedia('(min-width: 800px)').matches) {
+      e.preventDefault();
+      if (input.value.trim() || pending) $('sendForm').requestSubmit();
+    }
+  });
+
   $('sendForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (sending) return;
     const text = input.value.trim();
-    if (!text || !token) return;
-    input.value = ''; input.style.height = 'auto'; input.focus();
+    if (!text && !pending) { startRec(); return; }   // tombol 🎤: mulai merekam
+    if (!token) return;
+
+    if (pending) {
+      const p = pending;
+      if (await uploadFile(p, text)) {
+        clearPending(); input.value = ''; input.style.height = 'auto'; refreshBtn();
+        clearTimeout(timer); poll();
+      }
+      return;
+    }
+
+    input.value = ''; input.style.height = 'auto'; refreshBtn(); input.focus();
     let r = await post('/api/send', { name: me, token, text }).catch(() => null);
     if (r && r.status === 401) {
       try { await join(me, token); r = await post('/api/send', { name: me, token, text }); } catch (ex) { return kickOut(ex.message); }
     }
-    if (!r || !r.ok) { input.value = text; banner('Pesan gagal terkirim.'); return; }
+    if (!r || !r.ok) { input.value = text; refreshBtn(); flash('Pesan gagal terkirim.'); return; }
     clearTimeout(timer); poll();
   });
+
+  refreshBtn();
 })();
 </script>
 </body>

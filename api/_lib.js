@@ -4,6 +4,8 @@ const { MongoClient } = require('mongodb');
 const URI = process.env.MONGODB_URI;
 const DB_NAME = process.env.MONGODB_DB || 'chatku';
 const TTL = 40; // detik: pengguna dianggap offline jika tidak polling selama ini
+const KEEP = 200; // jumlah pesan terakhir yang disimpan
+const FILE_DAYS = 7; // file lampiran dihapus otomatis setelah sekian hari
 
 // Client dibuat sekali di luar handler agar dipakai ulang oleh invokasi "warm" (serverless).
 // Disimpan di globalThis supaya tetap ada saat modul dimuat ulang.
@@ -24,7 +26,10 @@ async function db() {
     cached.promise = client.connect().then(async (c) => {
       const d = c.db(DB_NAME);
       // Idempoten. seenAt (Date) dipakai TTL untuk membersihkan pengguna lama; logika online memakai lastSeen.
-      await d.collection('users').createIndex({ seenAt: 1 }, { expireAfterSeconds: 3600 });
+      await Promise.all([
+        d.collection('users').createIndex({ seenAt: 1 }, { expireAfterSeconds: 3600 }),
+        d.collection('files').createIndex({ createdAt: 1 }, { expireAfterSeconds: FILE_DAYS * 86400 }),
+      ]);
       return d;
     }).catch((e) => { cached.promise = null; throw e; });
   }
@@ -39,10 +44,32 @@ function parseBody(req) {
 function cleanName(n) { return String(n || '').trim().replace(/\s+/g, ' ').slice(0, 20); }
 const userKey = (name) => name.toLowerCase();
 
+// Validasi sesi pengguna (token cocok dan belum kedaluwarsa)
+async function activeUser(d, name, token) {
+  return d.collection('users').findOne(
+    { _id: userKey(name), token: String(token), lastSeen: { $gt: Date.now() - TTL * 1000 } },
+    { projection: { _id: 1 } }
+  );
+}
+
+// Simpan pesan baru lalu buang pesan lama beserta file lampirannya
+async function addMessage(d, doc) {
+  const c = await d.collection('counters').findOneAndUpdate(
+    { _id: 'msgid' }, { $inc: { seq: 1 } }, { upsert: true, returnDocument: 'after' }
+  );
+  const id = (c && c.value ? c.value : c).seq;
+  const msgs = d.collection('msgs');
+  await msgs.insertOne({ _id: id, ...doc });
+  const old = await msgs.find({ _id: { $lte: id - KEEP }, file: { $exists: true } }, { projection: { 'file.id': 1 } }).toArray();
+  if (old.length) await d.collection('files').deleteMany({ _id: { $in: old.map((m) => m.file.id) } });
+  await msgs.deleteMany({ _id: { $lte: id - KEEP } });
+  return id;
+}
+
 function fail(res, e) {
   if (e.message === 'NO_DB') return res.status(503).json({ error: 'NO_DB' });
   console.error(e);
   return res.status(500).json({ error: 'Server error' });
 }
 
-module.exports = { db, parseBody, cleanName, userKey, TTL, fail };
+module.exports = { db, parseBody, cleanName, userKey, activeUser, addMessage, TTL, fail };

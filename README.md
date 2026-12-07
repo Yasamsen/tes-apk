@@ -4,6 +4,7 @@ Grup obrolan web sederhana. Buka website, isi nama, langsung chat bersama semua 
 
 - `public/index.html` : tampilan chat
 - `api/join.js`, `api/send.js`, `api/poll.js` : fungsi serverless Vercel
+- `api/upload.js`, `api/file.js` : kirim dan ambil lampiran (foto, pesan suara, file)
 - Penyimpanan: MongoDB (driver resmi `mongodb`)
 
 ## Deploy ke Vercel
@@ -17,3 +18,10 @@ Grup obrolan web sederhana. Buka website, isi nama, langsung chat bersama semua 
 
 Koleksi `users`, `msgs`, dan `counters` dibuat otomatis. Hanya 200 pesan terakhir yang disimpan.
 Nama yang sedang online tidak bisa dipakai orang lain.
+
+## Lampiran
+
+- Foto (dikecilkan otomatis ke maks 1600 px, bisa dipratinjau sebelum kirim dan dibuka layar penuh), pesan suara (maks 2 menit), dan file apa saja, maks 3 MB per file.
+- Lampiran disimpan di koleksi `files` dan dihapus otomatis setelah 7 hari atau saat pesannya terhapus.
+- Tautan file memakai ID acak 128 bit tanpa login; siapa pun yang punya tautannya bisa membukanya.
+- File selain gambar/audio hanya bisa diunduh, tidak ditampilkan di browser.

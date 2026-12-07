@@ -25,7 +25,7 @@ module.exports = async (req, res) => {
     ]);
 
     // Tumpang tindih 5 id agar pesan yang masuk hampir bersamaan tidak terlewat; klien membuang duplikat.
-    const messages = recent.reverse().map((m) => ({ id: m._id, from: m.from, text: m.text, time: m.time }));
+    const messages = recent.reverse().map((m) => ({ id: m._id, from: m.from, text: m.text, time: m.time, file: m.file }));
     return res.status(200).json({ online: users.map((u) => u.name), messages });
   } catch (e) { return fail(res, e); }
 };
