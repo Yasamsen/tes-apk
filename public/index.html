@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#075e54">
+<title>ChatKu - Grup Obrolan</title>
+<style>
+  :root { --green:#075e54; --green2:#128c7e; --light:#25d366; --out:#d9fdd3; --in:#fff; --bg:#efeae2; --text:#111b21; --muted:#667781; --line:#e9edef; }
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--text); }
+  body { background:#d1d7db; }
+  button,input,textarea { font:inherit; }
+  .hidden { display:none !important; }
+
+  #login { height:100%; display:flex; align-items:center; justify-content:center; background:linear-gradient(var(--green) 0 220px,#d1d7db 220px); padding:16px; }
+  .card { background:#fff; width:100%; max-width:380px; border-radius:12px; padding:32px 24px; box-shadow:0 6px 24px rgba(0,0,0,.15); text-align:center; }
+  .logo { width:72px; height:72px; border-radius:50%; background:var(--light); color:#fff; display:grid; place-items:center; font-size:36px; margin:0 auto 16px; }
+  .card h1 { font-size:24px; margin-bottom:4px; }
+  .card p { color:var(--muted); font-size:14px; margin-bottom:20px; }
+  .card input { width:100%; padding:12px 14px; border:1px solid #ccd0d3; border-radius:8px; font-size:16px; outline:none; }
+  .card input:focus { border-color:var(--green2); }
+  .card button { width:100%; margin-top:12px; padding:12px; border:0; border-radius:8px; background:var(--green2); color:#fff; font-weight:600; font-size:16px; cursor:pointer; }
+  .card button:disabled { opacity:.6; }
+  #err { color:#d32f2f; font-size:13px; margin-top:10px; min-height:18px; }
+
+  #app { height:100%; display:flex; flex-direction:column; max-width:760px; margin:0 auto; background:var(--bg); }
+  @media (min-width:800px) { #app { height:calc(100% - 32px); margin-top:16px; box-shadow:0 6px 24px rgba(0,0,0,.2); } }
+  .topbar { background:var(--green); color:#fff; padding:10px 16px; display:flex; align-items:center; gap:12px; padding-top:calc(10px + env(safe-area-inset-top)); }
+  .avatar { width:42px; height:42px; border-radius:50%; flex:none; display:grid; place-items:center; background:var(--green2); font-size:20px; }
+  .title { flex:1; min-width:0; font-weight:600; font-size:17px; }
+  .sub { font-size:12.5px; opacity:.85; font-weight:400; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #leave { background:none; border:0; color:#fff; font-size:13px; opacity:.85; cursor:pointer; padding:6px; }
+  #banner { background:#fff3cd; color:#856404; text-align:center; font-size:13px; padding:6px 10px; }
+  #msgs { flex:1; overflow-y:auto; padding:12px 6% 8px; display:flex; flex-direction:column; gap:3px; background-image:radial-gradient(rgba(0,0,0,.035) 1px,transparent 1px); background-size:18px 18px; }
+  .msg { max-width:78%; padding:6px 9px 4px; border-radius:8px; box-shadow:0 1px 1px rgba(0,0,0,.12); font-size:15px; line-height:1.35; overflow-wrap:anywhere; white-space:pre-wrap; }
+  .msg.in { background:var(--in); align-self:flex-start; border-top-left-radius:0; }
+  .msg.out { background:var(--out); align-self:flex-end; border-top-right-radius:0; }
+  .who { font-size:12.5px; font-weight:600; margin-bottom:2px; }
+  .t { font-size:11px; color:var(--muted); float:right; margin:4px 0 0 12px; }
+  .daychip { align-self:center; background:#fff; color:var(--muted); font-size:12px; padding:4px 10px; border-radius:8px; margin:8px 0; box-shadow:0 1px 1px rgba(0,0,0,.1); }
+  .sys { align-self:center; font-size:12px; color:var(--muted); margin:6px 0; }
+  .composer { display:flex; gap:8px; padding:8px 10px calc(8px + env(safe-area-inset-bottom)); background:#f0f2f5; align-items:flex-end; }
+  .composer textarea { flex:1; resize:none; border:0; border-radius:20px; padding:10px 16px; font-size:15px; outline:none; max-height:120px; line-height:1.3; }
+  .composer button { width:44px; height:44px; border-radius:50%; border:0; background:var(--green2); color:#fff; font-size:20px; cursor:pointer; flex:none; }
+  @media (max-width:799px) { .msg { max-width:86%; } #msgs { padding:12px 10px 8px; } }
+</style>
+</head>
+<body>
+
+<div id="login">
+  <form class="card" id="loginForm">
+    <div class="logo">💬</div>
+    <h1>ChatKu</h1>
+    <p>Masukkan nama untuk bergabung ke grup obrolan.</p>
+    <input id="nameInput" maxlength="20" placeholder="Nama kamu" autocomplete="off" autofocus>
+    <button id="joinBtn" type="submit">Gabung Grup</button>
+    <div id="err"></div>
+  </form>
+</div>
+
+<div id="app" class="hidden">
+  <div class="topbar">
+    <div class="avatar">👥</div>
+    <div class="title">Grup Obrolan<div class="sub" id="sub">menyambung…</div></div>
+    <button id="leave">Keluar</button>
+  </div>
+  <div id="banner" class="hidden"></div>
+  <div id="msgs"></div>
+  <form class="composer" id="sendForm">
+    <textarea id="input" rows="1" placeholder="Ketik pesan" maxlength="1000"></textarea>
+    <button type="submit" aria-label="Kirim">➤</button>
+  </form>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const COLORS = ['#e53935','#8e24aa','#3949ab','#039be5','#00897b','#43a047','#f4511e','#6d4c41','#546e7a','#d81b60'];
+  const colorOf = (s) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
+  const POLL_MS = 2000;
+
+  let me = null, token = null, lastId = 0, timer = null, polling = false, lastDay = null;
+  const seen = new Set();
+
+  const fmt = (t) => new Date(t).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+  const dayLabel = (t) => {
+    const d = new Date(t), n = new Date(), y = new Date(); y.setDate(n.getDate() - 1);
+    if (d.toDateString() === n.toDateString()) return 'Hari ini';
+    if (d.toDateString() === y.toDateString()) return 'Kemarin';
+    return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+  };
+  const api = (path, opt) => fetch(path, opt).then(async (r) => ({ ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) }));
+  const post = (path, body) => api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+  /* ---------- Login ---------- */
+  const store = {
+    get() { try { return JSON.parse(localStorage.getItem('chatku') || 'null'); } catch { return null; } },
+    set(v) { try { localStorage.setItem('chatku', JSON.stringify(v)); } catch {} },
+    clear() { try { localStorage.removeItem('chatku'); } catch {} },
+  };
+  const saved = store.get();
+  if (saved) $('nameInput').value = saved.name;
+
+  async function join(name, oldToken) {
+    const r = await post('/api/join', { name, token: oldToken });
+    if (r.status === 503) throw new Error('Database belum terhubung. Hubungi pemilik website.');
+    if (!r.ok) throw new Error(r.data.error || 'Gagal masuk');
+    me = r.data.name; token = r.data.token;
+    store.set({ name: me, token });
+  }
+
+  $('loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = $('nameInput').value.trim();
+    if (!name) return;
+    $('joinBtn').disabled = true; $('err').textContent = '';
+    try {
+      const s = store.get();
+      await join(name, s && s.name.toLowerCase() === name.toLowerCase() ? s.token : undefined);
+      startApp();
+    } catch (ex) { $('err').textContent = ex.message; }
+    $('joinBtn').disabled = false;
+  });
+
+  function startApp() {
+    $('login').classList.add('hidden'); $('app').classList.remove('hidden');
+    $('msgs').innerHTML = ''; seen.clear(); lastId = 0; lastDay = null;
+    poll();
+  }
+
+  $('leave').onclick = () => {
+    clearTimeout(timer); store.clear(); me = token = null;
+    $('app').classList.add('hidden'); $('login').classList.remove('hidden'); $('nameInput').focus();
+  };
+
+  /* ---------- Polling ---------- */
+  function banner(text) { const b = $('banner'); b.textContent = text || ''; b.classList.toggle('hidden', !text); }
+
+  async function poll() {
+    if (!token || polling) return;
+    polling = true;
+    try {
+      const r = await api(`/api/poll?name=${encodeURIComponent(me)}&token=${token}&after=${lastId}`);
+      if (r.status === 401) {
+        try { await join(me, token); } catch (ex) { return kickOut(ex.message); }
+      } else if (r.status === 503) {
+        banner('Database belum terhubung.');
+      } else if (r.ok) {
+        banner('');
+        render(r.data);
+      } else { banner('Koneksi bermasalah, mencoba lagi…'); }
+    } catch { banner('Tidak ada koneksi, mencoba lagi…'); }
+    polling = false;
+    clearTimeout(timer);
+    timer = setTimeout(poll, document.hidden ? 5000 : POLL_MS);
+  }
+
+  function kickOut(msg) {
+    polling = false; token = null; store.clear();
+    $('app').classList.add('hidden'); $('login').classList.remove('hidden');
+    $('err').textContent = msg || 'Sesi habis, silakan masuk lagi.';
+  }
+
+  function render(d) {
+    const online = d.online || [];
+    $('sub').textContent = online.length + ' online: ' + online.map((n) => (n === me ? 'Kamu' : n)).join(', ');
+    const box = $('msgs');
+    const near = box.scrollHeight - box.scrollTop - box.clientHeight < 140;
+    let added = false;
+    for (const m of d.messages || []) {
+      if (seen.has(m.id)) continue;
+      seen.add(m.id); if (m.id > lastId) lastId = m.id;
+      addMsg(m, box); added = true;
+    }
+    if (added && (near || box.childElementCount < 30)) box.scrollTop = box.scrollHeight;
+  }
+
+  function addMsg(m, box) {
+    const dk = new Date(m.time).toDateString();
+    if (dk !== lastDay) { lastDay = dk; const c = document.createElement('div'); c.className = 'daychip'; c.textContent = dayLabel(m.time); box.append(c); }
+    const out = m.from === me;
+    const el = document.createElement('div'); el.className = 'msg ' + (out ? 'out' : 'in');
+    if (!out) { const w = document.createElement('div'); w.className = 'who'; w.style.color = colorOf(m.from); w.textContent = m.from; el.append(w); }
+    el.append(document.createTextNode(m.text));
+    const t = document.createElement('span'); t.className = 't'; t.textContent = fmt(m.time); el.append(t);
+    box.append(el);
+  }
+
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && token) { clearTimeout(timer); poll(); } });
+
+  /* ---------- Kirim ---------- */
+  const input = $('input');
+  input.addEventListener('input', () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 120) + 'px'; });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && matchMedia('(min-width: 800px)').matches) { e.preventDefault(); $('sendForm').requestSubmit(); }
+  });
+  $('sendForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text || !token) return;
+    input.value = ''; input.style.height = 'auto'; input.focus();
+    let r = await post('/api/send', { name: me, token, text }).catch(() => null);
+    if (r && r.status === 401) {
+      try { await join(me, token); r = await post('/api/send', { name: me, token, text }); } catch (ex) { return kickOut(ex.message); }
+    }
+    if (!r || !r.ok) { input.value = text; banner('Pesan gagal terkirim.'); return; }
+    clearTimeout(timer); poll();
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+{
+  "name": "chatku",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Grup obrolan web sederhana untuk Vercel (Upstash Redis)",
+  "engines": { "node": ">=18" }
+}
