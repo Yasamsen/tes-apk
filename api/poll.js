@@ -1,4 +1,4 @@
-const { redis, cleanName, tokKey, TTL, fail } = require('./_lib');
+const { db, cleanName, userKey, TTL, fail } = require('./_lib');
 
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -8,21 +8,24 @@ module.exports = async (req, res) => {
   const after = Number(q.after) || 0;
   if (!name || !token) return res.status(400).json({ error: 'Data tidak valid' });
   try {
+    const d = await db();
     const now = Date.now();
-    const [cur, , , , online, raw] = await redis([
-      ['GET', tokKey(name)],
-      ['EXPIRE', tokKey(name), TTL],
-      ['ZADD', 'online', now, name],
-      ['ZREMRANGEBYSCORE', 'online', 0, now - TTL * 1000],
-      ['ZRANGE', 'online', 0, -1],
-      ['LRANGE', 'msgs', 0, 99],
+    const cutoff = now - TTL * 1000;
+
+    // Perbarui "terakhir terlihat" sekaligus memvalidasi token
+    const r = await d.collection('users').updateOne(
+      { _id: userKey(name), token, lastSeen: { $gt: cutoff } },
+      { $set: { lastSeen: now, seenAt: new Date(now) } }
+    );
+    if (!r.matchedCount) return res.status(401).json({ error: 'Sesi habis' });
+
+    const [users, recent] = await Promise.all([
+      d.collection('users').find({ lastSeen: { $gt: cutoff } }, { projection: { name: 1 } }).sort({ name: 1 }).toArray(),
+      d.collection('msgs').find({ _id: { $gt: after - 5 } }).sort({ _id: -1 }).limit(100).toArray(),
     ]);
-    if (cur !== token) return res.status(401).json({ error: 'Sesi habis' });
+
     // Tumpang tindih 5 id agar pesan yang masuk hampir bersamaan tidak terlewat; klien membuang duplikat.
-    const messages = raw
-      .map((s) => { try { return JSON.parse(s); } catch { return null; } })
-      .filter((m) => m && m.id > after - 5)
-      .reverse();
-    return res.status(200).json({ online, messages });
+    const messages = recent.reverse().map((m) => ({ id: m._id, from: m.from, text: m.text, time: m.time }));
+    return res.status(200).json({ online: users.map((u) => u.name), messages });
   } catch (e) { return fail(res, e); }
 };

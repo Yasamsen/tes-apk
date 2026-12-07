@@ -4,13 +4,16 @@ Grup obrolan web sederhana. Buka website, isi nama, langsung chat bersama semua 
 
 - `public/index.html` : tampilan chat
 - `api/join.js`, `api/send.js`, `api/poll.js` : fungsi serverless Vercel
-- Penyimpanan pesan: Upstash Redis (tanpa dependensi npm)
+- Penyimpanan: MongoDB (driver resmi `mongodb`)
 
 ## Deploy ke Vercel
 
 1. Import repo ini di Vercel (framework: Other).
-2. Buka tab **Storage** pada project, pilih **Upstash Redis**, lalu hubungkan ke project ini.
-   Variabel `KV_REST_API_URL` dan `KV_REST_API_TOKEN` (atau `UPSTASH_REDIS_REST_URL` dan `UPSTASH_REDIS_REST_TOKEN`) ditambahkan otomatis.
-3. Redeploy. Selesai.
+2. Di **Settings > Environment Variables**, tambahkan:
+   - `MONGODB_URI` : connection string MongoDB (mis. `mongodb+srv://user:pass@cluster.mongodb.net/`)
+   - `MONGODB_DB` (opsional) : nama database, default `chatku`
+3. Jika memakai MongoDB Atlas, di **Network Access** izinkan akses dari Vercel (`0.0.0.0/0`), karena IP Vercel berubah-ubah.
+4. Redeploy. Selesai.
 
-Hanya 200 pesan terakhir yang disimpan. Nama yang sedang online tidak bisa dipakai orang lain.
+Koleksi `users`, `msgs`, dan `counters` dibuat otomatis. Hanya 200 pesan terakhir yang disimpan.
+Nama yang sedang online tidak bisa dipakai orang lain.

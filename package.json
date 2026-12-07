@@ -1,7 +1,10 @@
 {
   "name": "chatku",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
-  "description": "Grup obrolan web sederhana untuk Vercel (Upstash Redis)",
-  "engines": { "node": ">=18" }
+  "description": "Grup obrolan web sederhana untuk Vercel (MongoDB)",
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "mongodb": "^6.10.0"
+  }
 }
