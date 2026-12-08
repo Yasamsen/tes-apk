@@ -1,4 +1,4 @@
-// Helper MongoDB. Set variabel env MONGODB_URI (connection string) di Vercel.
+// Helper MongoDB + sesi berbasis cookie. Set variabel env MONGODB_URI (connection string) di Vercel.
 const { MongoClient } = require('mongodb');
 
 const URI = process.env.MONGODB_URI;
@@ -6,11 +6,26 @@ const DB_NAME = process.env.MONGODB_DB || 'chatku';
 const TTL = 40; // detik: pengguna dianggap offline jika tidak polling selama ini
 const KEEP = 200; // jumlah pesan terakhir yang disimpan
 const FILE_DAYS = 7; // file lampiran dihapus otomatis setelah sekian hari
+const SESSION_DAYS = 30; // masa berlaku cookie sesi; nama pengguna dicadangkan selama ini sejak terakhir aktif
+const COOKIE = 'chatku_sid';
 
 // Client dibuat sekali di luar handler agar dipakai ulang oleh invokasi "warm" (serverless).
 // Disimpan di globalThis supaya tetap ada saat modul dimuat ulang.
 let cached = globalThis.__chatkuMongo;
 if (!cached) cached = globalThis.__chatkuMongo = { promise: null };
+
+// Buat index TTL; jika sudah ada dengan durasi lain (konflik opsi), hapus lalu buat ulang.
+async function ensureTtl(d, coll, field, seconds) {
+  const c = d.collection(coll);
+  try {
+    await c.createIndex({ [field]: 1 }, { expireAfterSeconds: seconds });
+  } catch (e) {
+    if (e && (e.code === 85 || e.code === 86)) {
+      await c.dropIndex(`${field}_1`);
+      await c.createIndex({ [field]: 1 }, { expireAfterSeconds: seconds });
+    } else throw e;
+  }
+}
 
 async function db() {
   if (!URI) throw new Error('NO_DB');
@@ -25,11 +40,13 @@ async function db() {
     });
     cached.promise = client.connect().then(async (c) => {
       const d = c.db(DB_NAME);
-      // Idempoten. seenAt (Date) dipakai TTL untuk membersihkan pengguna lama; logika online memakai lastSeen.
+      // Idempoten. seenAt (Date) dipakai TTL untuk menghapus akun yang tidak aktif selama SESSION_DAYS.
+      // Gagal membuat index tidak boleh menjatuhkan aplikasi; cukup dicatat.
       await Promise.all([
-        d.collection('users').createIndex({ seenAt: 1 }, { expireAfterSeconds: 3600 }),
-        d.collection('files').createIndex({ createdAt: 1 }, { expireAfterSeconds: FILE_DAYS * 86400 }),
-      ]);
+        ensureTtl(d, 'users', 'seenAt', SESSION_DAYS * 86400),
+        ensureTtl(d, 'files', 'createdAt', FILE_DAYS * 86400),
+        d.collection('users').createIndex({ token: 1 }),
+      ]).catch((e) => console.error('index setup gagal:', e));
       return d;
     }).catch((e) => { cached.promise = null; throw e; });
   }
@@ -44,12 +61,37 @@ function parseBody(req) {
 function cleanName(n) { return String(n || '').trim().replace(/\s+/g, ' ').slice(0, 20); }
 const userKey = (name) => name.toLowerCase();
 
-// Validasi sesi pengguna (token cocok dan belum kedaluwarsa)
-async function activeUser(d, name, token) {
-  return d.collection('users').findOne(
-    { _id: userKey(name), token: String(token), lastSeen: { $gt: Date.now() - TTL * 1000 } },
-    { projection: { _id: 1 } }
-  );
+/* ---------- Sesi (cookie HttpOnly berisi token acak) ---------- */
+const TOKEN_RE = /^[a-f0-9]{24,64}$/;
+
+function getCookie(req, name) {
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0 && part.slice(0, i).trim() === name) {
+      try { return decodeURIComponent(part.slice(i + 1).trim()); } catch { return ''; }
+    }
+  }
+  return '';
+}
+
+const cookieToken = (req) => { const t = getCookie(req, COOKIE); return TOKEN_RE.test(t) ? t : ''; };
+
+function cookieAttrs(req) {
+  const https = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
+  return `Path=/; HttpOnly; SameSite=Lax${https ? '; Secure' : ''}`;
+}
+function setSession(req, res, token) {
+  res.setHeader('Set-Cookie', `${COOKIE}=${token}; Max-Age=${SESSION_DAYS * 86400}; ${cookieAttrs(req)}`);
+}
+function clearSession(req, res) {
+  res.setHeader('Set-Cookie', `${COOKIE}=; Max-Age=0; ${cookieAttrs(req)}`);
+}
+
+// Pengguna dari cookie sesi (atau null). Nama pengirim selalu diambil dari sini, bukan dari klien.
+async function sessionUser(d, req) {
+  const t = cookieToken(req);
+  if (!t) return null;
+  return d.collection('users').findOne({ token: t });
 }
 
 // Simpan pesan baru lalu buang pesan lama beserta file lampirannya
@@ -75,4 +117,7 @@ function fail(res, e) {
   return res.status(500).json({ error: 'Server error' });
 }
 
-module.exports = { db, parseBody, cleanName, userKey, activeUser, addMessage, TTL, fail };
+module.exports = {
+  db, parseBody, cleanName, userKey, TTL, SESSION_DAYS, TOKEN_RE,
+  cookieToken, setSession, clearSession, sessionUser, addMessage, fail,
+};

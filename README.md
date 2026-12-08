@@ -16,8 +16,14 @@ Grup obrolan web sederhana. Buka website, isi nama, langsung chat bersama semua 
 3. Jika memakai MongoDB Atlas, di **Network Access** izinkan akses dari Vercel (`0.0.0.0/0`), karena IP Vercel berubah-ubah.
 4. Redeploy. Selesai.
 
-Koleksi `users`, `msgs`, dan `counters` dibuat otomatis. Hanya 200 pesan terakhir yang disimpan.
-Nama yang sedang online tidak bisa dipakai orang lain.
+Koleksi `users`, `msgs`, `files`, dan `counters` dibuat otomatis. Hanya 200 pesan terakhir yang disimpan.
+
+## Sesi login
+
+- Setelah memilih nama, server memberi cookie `chatku_sid` (HttpOnly, SameSite=Lax, Secure di HTTPS) yang berlaku 30 hari. Refresh atau buka ulang situs langsung masuk otomatis.
+- Nama pengirim selalu diambil server dari sesi, bukan dari klien.
+- Nama dicadangkan untuk pemiliknya selama 30 hari sejak terakhir aktif. Tombol **Keluar** menghapus akun dan melepas nama.
+- Perangkat/browser lain tidak bisa memakai nama yang sama selama nama itu masih dicadangkan.
 
 ## Lampiran
 

@@ -86,7 +86,7 @@
 </head>
 <body>
 
-<div id="login">
+<div id="login" class="hidden">
   <form class="card" id="loginForm">
     <div class="logo">💬</div>
     <h1>ChatKu</h1>
@@ -143,7 +143,7 @@
   const MAX_BYTES = 3 * 1024 * 1024;   // sama dengan batas server
   const MAX_REC_S = 120;               // rekaman suara maksimal 2 menit
 
-  let me = null, token = null, lastId = 0, timer = null, polling = false, lastDay = null;
+  let me = null, authed = false, lastId = 0, timer = null, polling = false, lastDay = null;
   let pending = null, sending = false, flashUntil = 0;
   const seen = new Set();
 
@@ -159,21 +159,22 @@
   const api = (path, opt) => fetch(path, opt).then(async (r) => ({ ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) }));
   const post = (path, body) => api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
-  /* ---------- Login ---------- */
-  const store = {
-    get() { try { return JSON.parse(localStorage.getItem('chatku') || 'null'); } catch { return null; } },
-    set(v) { try { localStorage.setItem('chatku', JSON.stringify(v)); } catch {} },
-    clear() { try { localStorage.removeItem('chatku'); } catch {} },
-  };
-  const saved = store.get();
-  if (saved) $('nameInput').value = saved.name;
+  /* ---------- Login (sesi disimpan server di cookie HttpOnly, berlaku 30 hari) ---------- */
+  // Sesi versi lama tersimpan di localStorage; dipakai sekali untuk migrasi lalu dihapus.
+  const legacy = (() => { try { return JSON.parse(localStorage.getItem('chatku') || 'null'); } catch { return null; } })();
+  const dropLegacy = () => { try { localStorage.removeItem('chatku'); } catch {} };
+  if (legacy && legacy.name) $('nameInput').value = legacy.name;
 
-  async function join(name, oldToken) {
-    const r = await post('/api/join', { name, token: oldToken });
+  async function join(name, legacyToken) {
+    const r = await post('/api/join', { name, token: legacyToken });
     if (r.status === 503) throw new Error('Database belum terhubung. Hubungi pemilik website.');
     if (!r.ok) throw new Error(r.data.error || 'Gagal masuk');
-    me = r.data.name; token = r.data.token;
-    store.set({ name: me, token });
+    me = r.data.name; authed = true;
+  }
+
+  function showLogin(msg) {
+    $('app').classList.add('hidden'); $('login').classList.remove('hidden');
+    $('err').textContent = msg || '';
   }
 
   $('loginForm').addEventListener('submit', async (e) => {
@@ -182,9 +183,8 @@
     if (!name) return;
     $('joinBtn').disabled = true; $('err').textContent = '';
     try {
-      const s = store.get();
-      await join(name, s && s.name.toLowerCase() === name.toLowerCase() ? s.token : undefined);
-      startApp();
+      await join(name, legacy && legacy.name && legacy.name.toLowerCase() === name.toLowerCase() ? legacy.token : undefined);
+      dropLegacy(); startApp();
     } catch (ex) { $('err').textContent = ex.message; }
     $('joinBtn').disabled = false;
   });
@@ -197,22 +197,36 @@
 
   function resetComposer() { stopRec(false); clearPending(); }
 
-  $('leave').onclick = () => {
-    clearTimeout(timer); store.clear(); me = token = null; resetComposer();
-    $('app').classList.add('hidden'); $('login').classList.remove('hidden'); $('nameInput').focus();
+  $('leave').onclick = async () => {
+    clearTimeout(timer); authed = false; me = null; resetComposer();
+    await post('/api/logout', {}).catch(() => {});   // hapus akun + cookie; nama bisa dipakai orang lain
+    showLogin(); $('nameInput').focus();
   };
+
+  // Saat halaman dibuka/di-refresh: masuk otomatis jika cookie sesi masih berlaku.
+  (async () => {
+    try {
+      const r = await api('/api/me');
+      if (r.ok) { me = r.data.name; authed = true; dropLegacy(); return startApp(); }
+      if (r.status === 503) return showLogin('Database belum terhubung. Hubungi pemilik website.');
+      if (legacy && legacy.name && legacy.token) {
+        try { await join(legacy.name, legacy.token); dropLegacy(); return startApp(); } catch {}
+      }
+    } catch {}
+    showLogin();
+  })();
 
   /* ---------- Polling ---------- */
   function banner(text) { const b = $('banner'); b.textContent = text || ''; b.classList.toggle('hidden', !text); }
   function flash(text) { banner(text); flashUntil = Date.now() + 4000; }
 
   async function poll() {
-    if (!token || polling) return;
+    if (!authed || polling) return;
     polling = true;
     try {
-      const r = await api(`/api/poll?name=${encodeURIComponent(me)}&token=${token}&after=${lastId}`);
+      const r = await api(`/api/poll?after=${lastId}`);
       if (r.status === 401) {
-        try { await join(me, token); } catch (ex) { return kickOut(ex.message); }
+        try { await join(me); } catch (ex) { return kickOut(ex.message); }
       } else if (r.status === 503) {
         banner('Database belum terhubung.');
       } else if (r.ok) {
@@ -226,9 +240,8 @@
   }
 
   function kickOut(msg) {
-    polling = false; token = null; store.clear(); resetComposer();
-    $('app').classList.add('hidden'); $('login').classList.remove('hidden');
-    $('err').textContent = msg || 'Sesi habis, silakan masuk lagi.';
+    polling = false; authed = false; resetComposer();
+    showLogin(msg || 'Sesi habis, silakan masuk lagi.');
   }
 
   function render(d) {
@@ -326,7 +339,7 @@
   $('lb').addEventListener('click', (e) => { if (e.target === $('lb')) closeLightbox(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLightbox(); });
 
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && token) { clearTimeout(timer); poll(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && authed) { clearTimeout(timer); poll(); } });
 
   /* ---------- Lampiran (foto / file) ---------- */
   const input = $('input');
@@ -400,10 +413,10 @@
     sending = true; refreshBtn();
     const pi = $('pendInfo').querySelector('span'); if (pi) pi.textContent = 'Mengirim…';
     try {
-      const body = { name: me, token, filename: p.name, mime: p.mime, data: await toB64(p.blob), text: caption, duration: p.duration };
+      const body = { filename: p.name, mime: p.mime, data: await toB64(p.blob), text: caption, duration: p.duration };
       let r = await post('/api/upload', body).catch(() => null);
       if (r && r.status === 401) {
-        try { await join(me, token); body.token = token; r = await post('/api/upload', body); } catch (ex) { return kickOut(ex.message); }
+        try { await join(me); r = await post('/api/upload', body); } catch (ex) { return kickOut(ex.message); }
       }
       if (!r || !r.ok) {
         flash(r && r.status === 413 ? 'File terlalu besar (maks 3 MB).' : (r && r.data && r.data.error) || 'File gagal terkirim.');
@@ -442,7 +455,7 @@
     $('recbar').classList.add('hidden'); $('sendForm').classList.remove('hidden');
     r.mr.onstop = async () => {
       r.stream.getTracks().forEach((t) => t.stop());
-      if (!send || !token) return;
+      if (!send || !authed) return;
       const blob = new Blob(r.chunks, { type: r.mime });
       const secs = (Date.now() - r.start) / 1000;
       if (secs < 0.7 || !blob.size) { flash('Rekaman terlalu singkat.'); return; }
@@ -470,7 +483,7 @@
     if (sending) return;
     const text = input.value.trim();
     if (!text && !pending) { startRec(); return; }   // tombol 🎤: mulai merekam
-    if (!token) return;
+    if (!authed) return;
 
     if (pending) {
       const p = pending;
@@ -489,9 +502,9 @@
     box.scrollTop = box.scrollHeight;
     const drop = () => { const i = optimistic.indexOf(entry); if (i >= 0) optimistic.splice(i, 1); };
 
-    let r = await post('/api/send', { name: me, token, text }).catch(() => null);
+    let r = await post('/api/send', { text }).catch(() => null);
     if (r && r.status === 401) {
-      try { await join(me, token); r = await post('/api/send', { name: me, token, text }); } catch (ex) { drop(); return kickOut(ex.message); }
+      try { await join(me); r = await post('/api/send', { text }); } catch (ex) { drop(); return kickOut(ex.message); }
     }
     if (!r || !r.ok) {
       drop(); entry.el.remove();
