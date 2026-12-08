@@ -46,6 +46,9 @@
   .sys { align-self:center; font-size:12px; color:var(--muted); margin:6px 0; }
 
   .pic { display:block; width:100%; height:auto; min-height:120px; max-height:360px; object-fit:cover; border-radius:6px; cursor:zoom-in; background:#e3e6e8; margin:2px 0 4px; }
+  .vid { display:block; width:100%; max-height:360px; border-radius:6px; background:#000; margin:2px 0 2px; }
+  .vdl { display:block; font-size:12px; color:var(--muted); text-decoration:none; margin:0 0 4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #pendPrev video { width:100%; height:100%; object-fit:cover; }
   .gone { display:block; padding:14px 10px; background:#f0f2f5; color:var(--muted); border-radius:6px; font-size:13px; margin:2px 0 4px; text-align:center; }
   audio { display:block; width:100%; height:40px; margin:2px 0 4px; }
   .doc { display:flex; align-items:center; gap:10px; padding:8px 10px; background:rgba(0,0,0,.05); border-radius:6px; color:inherit; text-decoration:none; margin:2px 0 4px; min-width:200px; }
@@ -256,6 +259,17 @@
       img.onclick = () => openLightbox(f);
       return img;
     }
+    if (f.kind === 'video') {
+      const v = document.createElement('video');
+      v.className = 'vid'; v.controls = true; v.playsInline = true; v.preload = 'metadata';
+      v.src = fileUrl(f) + '#t=0.1'; // #t=0.1 membuat iOS menampilkan frame pertama sebagai pratinjau
+      v.onloadeddata = () => { if (stick) box.scrollTop = box.scrollHeight; };
+      v.onerror = () => { const s = document.createElement('span'); s.className = 'gone'; s.textContent = '🎬 Video tidak bisa diputar di browser ini'; v.replaceWith(s); };
+      const dl = document.createElement('a');
+      dl.href = fileUrl(f, true); dl.download = f.name; dl.className = 'vdl'; dl.textContent = '⬇ ' + f.name + ' · ' + size(f.size);
+      const wrap = document.createElement('div'); wrap.append(v, dl);
+      return wrap;
+    }
     if (f.kind === 'audio') {
       const a = document.createElement('audio');
       a.controls = true; a.preload = 'metadata'; a.src = fileUrl(f);
@@ -277,7 +291,7 @@
     if (dk !== lastDay) { lastDay = dk; const c = document.createElement('div'); c.className = 'daychip'; c.textContent = dayLabel(m.time); box.append(c); }
     const out = m.from === me;
     const el = document.createElement('div'); el.className = 'msg ' + (out ? 'out' : 'in');
-    if (m.file && m.file.kind === 'image') el.classList.add('hasimg');
+    if (m.file && (m.file.kind === 'image' || m.file.kind === 'video')) el.classList.add('hasimg');
     if (m.file && m.file.kind === 'audio') el.classList.add('hasaudio');
     if (!out) { const w = document.createElement('div'); w.className = 'who'; w.style.color = colorOf(m.from); w.textContent = m.from; el.append(w); }
     if (m.file) el.append(mediaNode(m.file, box, stick));
@@ -335,9 +349,12 @@
     const p = pending, prev = $('pendPrev'), info = $('pendInfo');
     prev.innerHTML = ''; info.innerHTML = '';
     if (p.kind === 'image') { const i = document.createElement('img'); i.src = p.url; i.alt = ''; prev.append(i); }
-    else prev.textContent = '📄';
+    else if (p.kind === 'video') {
+      const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'metadata'; v.src = p.url + '#t=0.1';
+      v.onerror = () => { prev.textContent = '🎬'; }; prev.append(v);
+    } else prev.textContent = '📄';
     const b = document.createElement('b'); b.textContent = p.name;
-    const s = document.createElement('span'); s.textContent = size(p.blob.size) + (p.kind === 'image' ? ' · pratinjau foto' : '');
+    const s = document.createElement('span'); s.textContent = size(p.blob.size) + (p.kind === 'image' ? ' · pratinjau foto' : p.kind === 'video' ? ' · video' : '');
     info.append(b, s);
     $('pend').classList.remove('hidden'); refreshBtn(); input.focus();
   }
@@ -361,9 +378,10 @@
     let p;
     if (file.type.startsWith('image/') && file.type !== 'image/gif') p = await prepareImage(file);
     else p = { blob: file, name: file.name || 'file', mime: file.type };
-    if (p.blob.size > MAX_BYTES) { flash('File terlalu besar (maks 3 MB).'); return; }
+    const isVideo = p.mime.startsWith('video/');
+    if (p.blob.size > MAX_BYTES) { flash((isVideo ? 'Video' : 'File') + ' terlalu besar (' + size(p.blob.size) + '), maks 3 MB.'); return; }
     clearPending();
-    pending = { ...p, kind: p.mime.startsWith('image/') ? 'image' : 'file', url: URL.createObjectURL(p.blob) };
+    pending = { ...p, kind: p.mime.startsWith('image/') ? 'image' : isVideo ? 'video' : 'file', url: URL.createObjectURL(p.blob) };
     showPending();
   }
 

@@ -6,6 +6,10 @@ const AUDIO = new Set([
   'audio/x-wav', 'audio/aac', 'audio/x-m4a', 'audio/m4a',
 ]);
 
+const VIDEO = new Set([
+  'video/mp4', 'video/webm', 'video/quicktime', 'video/3gpp', 'video/ogg', 'video/x-m4v',
+]);
+
 const baseMime = (m) => String(m || '').split(';')[0].trim().toLowerCase();
 
 // Tipe gambar ditentukan dari isi file (bukan dari klaim klien).
@@ -19,13 +23,14 @@ function sniffImage(buf) {
   return null;
 }
 
-// image/audio boleh tampil inline; selain itu disimpan sebagai octet-stream dan hanya bisa diunduh
+// image/audio/video boleh tampil inline; selain itu disimpan sebagai octet-stream dan hanya bisa diunduh
 // (mencegah HTML/SVG/JS yang diunggah dijalankan browser).
 function classify(mime, buf) {
   const img = sniffImage(buf);
   if (img) return { kind: 'image', mime: img };
   const b = baseMime(mime);
   if (AUDIO.has(b)) return { kind: 'audio', mime: b };
+  if (VIDEO.has(b)) return { kind: 'video', mime: b };
   return { kind: 'file', mime: 'application/octet-stream' };
 }
 

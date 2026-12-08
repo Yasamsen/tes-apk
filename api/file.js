@@ -11,7 +11,7 @@ module.exports = async (req, res) => {
     if (!f) return res.status(404).json({ error: 'File tidak ditemukan atau sudah kedaluwarsa' });
 
     const buf = Buffer.from(f.data.buffer);
-    const inline = (f.kind === 'image' || f.kind === 'audio') && !q.dl;
+    const inline = (f.kind === 'image' || f.kind === 'audio' || f.kind === 'video') && !q.dl;
     res.setHeader('Content-Type', f.mime);
     res.setHeader('Content-Disposition', contentDisposition(f.name, inline));
     res.setHeader('X-Content-Type-Options', 'nosniff');
